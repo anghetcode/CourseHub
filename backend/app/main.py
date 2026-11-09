@@ -394,3 +394,99 @@ def get_courses(
             ).mappings().all()
             
     return [dict(row) for row in rows]
+
+
+# ==============================================================================
+# BUỔI 4: BÀI 1 & BÀI 2
+# ==============================================================================
+
+@app.get("/enrollment-events", response_model=list[schemas.EnrollmentEventOut])
+def list_enrollment_events(
+    student_id: str | None = Query(default=None, description="Mã sinh viên cần lọc"),
+    event_type: str | None = Query(default=None, description="Loại sự kiện (CREATED, CANCELLED)"),
+    skip: int = Query(default=0, ge=0, description="Số bản ghi bỏ qua"),
+    limit: int = Query(default=20, ge=1, le=100, description="Số lượng bản ghi tối đa (1-100)"),
+) -> list[dict[str, object]]:
+    """
+    Bài 1: Đọc lịch sử đăng ký (audit log).
+    Hỗ trợ query parameter: student_id, event_type, skip, limit.
+    Sắp xếp: occurred_at DESC, id DESC để đảm bảo thứ tự ổn định.
+    Sử dụng bind parameter để bảo vệ khỏi SQL injection.
+    Giới hạn limit từ 1 đến 100.
+    """
+    sql = """
+        SELECT *
+        FROM enrollment_events
+        WHERE 1 = 1
+    """
+    actual_skip = skip if isinstance(skip, int) else 0
+    actual_limit = limit if isinstance(limit, int) else 20
+    parameters: dict[str, object] = {
+        "skip": actual_skip,
+        "limit": actual_limit,
+    }
+
+    if isinstance(student_id, str) and student_id.strip():
+        sql += " AND student_id = :student_id"
+        parameters["student_id"] = student_id.strip()
+
+    if isinstance(event_type, str) and event_type.strip():
+        sql += " AND event_type = :event_type"
+        parameters["event_type"] = event_type.strip().upper()
+
+    sql += " ORDER BY occurred_at DESC, id DESC OFFSET :skip LIMIT :limit"
+
+    with engine.connect() as connection:
+        rows = connection.execute(text(sql), parameters).mappings().all()
+
+    return [dict(row) for row in rows]
+
+
+@app.post("/demo/rollback-test", tags=["demo"])
+def test_rollback_multi_table(payload: schemas.RollbackDemoRequest) -> dict[str, str]:
+    """
+    Bài 2: Kiểm thử rollback nhiều bảng trong môi trường thử nghiệm.
+    Quy trình:
+    1. INSERT vào bảng enrollments.
+    2. Cố ý làm INSERT vào enrollment_events thất bại (ví dụ truyền event_type không hợp lệ
+       như 'INVALID_EVENT_TYPE' vi phạm CHECK constraint ck_enrollment_events_type).
+    3. Nhờ cơ chế transaction with engine.begin(), toàn bộ transaction bị rollback,
+       xác nhận bản ghi trong bảng enrollments không được tăng.
+    Lưu ý: Endpoint này phục vụ demo kiểm thử, giữ ngoài main production hoặc xóa sau bài.
+    """
+    insert_enrollment_sql = """
+        INSERT INTO enrollments (student_id, class_section_id)
+        VALUES (:student_id, :class_section_id)
+    """
+    insert_event_sql = """
+        INSERT INTO enrollment_events
+            (student_id, class_section_id, event_type, source, dataset)
+        VALUES
+            (:student_id, :class_section_id, :event_type, 'api', 'demo')
+    """
+    parameters = {
+        "student_id": payload.student_id,
+        "class_section_id": payload.class_section_id,
+        "event_type": payload.event_type,
+    }
+
+    try:
+        with engine.begin() as connection:
+            # Bước 1: Thêm vào enrollments
+            connection.execute(text(insert_enrollment_sql), parameters)
+            # Bước 2: Cố ý làm thất bại khi thêm vào enrollment_events
+            connection.execute(text(insert_event_sql), parameters)
+    except IntegrityError as exc:
+        logger.warning("Demo rollback triggered: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Rollback transaction thanh cong do loi rang buoc: {exc.orig}",
+        ) from exc
+    except Exception as exc:
+        logger.warning("Demo rollback triggered: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Rollback transaction thanh cong: {str(exc)}",
+        ) from exc
+
+    return {"message": "Dang ky thanh cong (khong co loi xay ra)"}

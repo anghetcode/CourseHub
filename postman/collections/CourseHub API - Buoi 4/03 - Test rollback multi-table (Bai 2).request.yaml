@@ -1,0 +1,26 @@
+$kind: http-request
+url: "{{base_url}}/demo/rollback-test"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "student_id": "22000004",
+      "class_section_id": "WEB-02",
+      "event_type": "INVALID_EVENT_TYPE"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status code la 400 (Loi rang buoc gay rollback)", () => {
+          pm.response.to.have.status(400);
+      });
+      pm.test("Response thong bao rollback thanh cong do vi pham constraint", () => {
+          const data = pm.response.json();
+          pm.expect(data.detail).to.include("ck_enrollment_events_type");
+      });
+    language: text/javascript
+order: 3000
+

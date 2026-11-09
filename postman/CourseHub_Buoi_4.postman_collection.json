@@ -1,0 +1,184 @@
+{
+  "info": {
+    "_postman_id": "coursehub-buoi-4-collection",
+    "name": "CourseHub API - Buoi 4",
+    "description": "Bo suu tap API kiem thu CourseHub Buoi 4 (FastAPI + PostgreSQL): Doc lich su dang ky, Kiem thu transaction rollback, Index va Migrations",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "01 - Health Check",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code la 200\", () => {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test(\"Database da ket noi\", () => {",
+              "    const data = pm.response.json();",
+              "    pm.expect(data.status).to.eql(\"ok\");",
+              "    pm.expect(data.database).to.eql(\"connected\");",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/health",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "health"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "02 - Get enrollment events - Co du lieu (Bai 1)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code la 200\", () => {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test(\"Tra ve danh sach su kien co du lieu\", () => {",
+              "    const data = pm.response.json();",
+              "    pm.expect(Array.isArray(data)).to.be.true;",
+              "    pm.expect(data.length).to.be.above(0);",
+              "    pm.expect(data.length).to.be.at.most(10);",
+              "});",
+              "pm.test(\"Dung student_id va day du truong\", () => {",
+              "    const data = pm.response.json();",
+              "    data.forEach(item => {",
+              "        pm.expect(item.student_id).to.eql(\"22000001\");",
+              "        pm.expect(item).to.have.property(\"event_type\");",
+              "        pm.expect(item).to.have.property(\"occurred_at\");",
+              "    });",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/enrollment-events?student_id=22000001&limit=10",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "enrollment-events"
+          ],
+          "query": [
+            {
+              "key": "student_id",
+              "value": "22000001"
+            },
+            {
+              "key": "limit",
+              "value": "10"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "03 - Get enrollment events - Khong co du lieu (Bai 1)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code la 200\", () => {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test(\"Response tra ve mang rong []\", () => {",
+              "    const data = pm.response.json();",
+              "    pm.expect(Array.isArray(data)).to.be.true;",
+              "    pm.expect(data.length).to.eql(0);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/enrollment-events?student_id=99999999",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "enrollment-events"
+          ],
+          "query": [
+            {
+              "key": "student_id",
+              "value": "99999999"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "04 - Test rollback multi-table (Bai 2)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code la 400 vi pham rang buoc gay rollback\", () => {",
+              "    pm.response.to.have.status(400);",
+              "});",
+              "pm.test(\"Thong bao rollback thanh cong\", () => {",
+              "    const data = pm.response.json();",
+              "    pm.expect(data.detail).to.include(\"ck_enrollment_events_type\");",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"student_id\": \"22000004\",\n  \"class_section_id\": \"WEB-02\",\n  \"event_type\": \"INVALID_EVENT_TYPE\"\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/demo/rollback-test",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "demo",
+            "rollback-test"
+          ]
+        }
+      },
+      "response": []
+    }
+  ]
+}
